@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Slip Gaji - PT. Garuda Trisula Perkasa (Pandawa Security)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter & Times New Roman untuk Slip Cetak -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Supabase JS SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- SheetJS (XLSX) untuk Import langsung file Excel 1. SLIP GAJI NOVEMBER 2026 - PT UJUMP.xlsx -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        /* Styling Khusus Template Slip Gaji agar Persis dengan Contoh PDF */
+        .slip-paper {
+            font-family: 'Times New Roman', Times, serif;
+            background: white;
+            color: #000;
+            width: 210mm;
+            min-height: 270mm;
+            padding: 15mm 18mm;
+            margin: 0 auto;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            position: relative;
+        }
+
+        .slip-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .slip-table td, .slip-table th {
+            padding: 4px 6px;
+            vertical-align: middle;
+        }
+
+        .border-top-bottom {
+            border-top: 1.5px solid #000;
+            border-bottom: 1.5px solid #000;
+        }
+
+        .border-bottom-thick {
+            border-bottom: 2px solid #000;
+        }
+
+        /* Konfigurasi Cetak (Print Media Query) */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 0;
+            }
+            body {
+                background: white !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only-container {
+                display: block !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .slip-paper {
+                box-shadow: none !important;
+                width: 100% !important;
+                min-height: auto !important;
+                padding: 12mm 15mm !important;
+                margin: 0 !important;
+                page-break-after: always;
+            }
+            .slip-paper:last-child {
+                page-break-after: auto;
+            }
+        }
+
+        /* Responsif Preview Slip di Layar HP */
+        @media screen and (max-width: 820px) {
+            .slip-wrapper {
+                overflow-x: auto;
+                padding-bottom: 1rem;
+            }
+            .slip-paper {
+                transform-origin: top left;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- Toast Notification Container (Pengganti alert) -->
+    <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+    <!-- NAVBAR -->
+    <nav class="no-print bg-slate-900 text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center gap-3">
+                    <!-- Mini Logo GTP -->
+                    <div class="w-10 h-10 bg-black border border-amber-500 rounded-lg flex items-center justify-center p-1">
+                        <svg viewBox="0 0 100 70" class="w-full h-full">
+                            <path d="M10 45 L42 15 L42 60 L35 60 L35 30 L20 45 L32 45 L32 50 L10 50 Z" fill="#F59E0B"/>
+                            <path d="M50 8 L56 18 L53 18 L53 33 L58 28 L58 18 L63 22 L63 36 L53 45 L53 62 L50 67 L47 62 L47 45 L37 36 L37 22 L42 18 L42 28 L47 33 L47 18 L44 18 Z" fill="#EF4444"/>
+                            <path d="M90 45 L58 15 L58 60 L65 60 L65 30 L80 45 L68 45 L68 50 L90 50 Z" fill="#F59E0B"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-base sm:text-lg tracking-wide text-amber-400">PT. GARUDA TRISULA PERKASA</h1>
+                        <p class="text-xs text-slate-300">Pandawa Security • Sistem Payroll & Slip Gaji</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- MAIN CONTENT -->
+    <main class="no-print max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- Action Bar & Stats -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center gap-4">
+                <div class="p-3 bg-blue-50 text-blue-600 rounded-lg">
+                    <i data-lucide="users" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 font-medium">Total Personil</p>
+                    <p id="stat-total-emp" class="text-xl font-bold text-slate-800">0</p>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center gap-4">
+                <div class="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
+                    <i data-lucide="wallet" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 font-medium">Total Gaji Bersih</p>
+                    <p id="stat-total-net" class="text-lg font-bold text-emerald-600">Rp 0</p>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center gap-4">
+                <div class="p-3 bg-rose-50 text-rose-600 rounded-lg">
+                    <i data-lucide="scissors" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 font-medium">Total Potongan BPJS</p>
+                    <p id="stat-total-ded" class="text-lg font-bold text-rose-600">Rp 0</p>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-center gap-2">
+                <button onclick="printAllSlips()" class="w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition">
+                    <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i>
+                    Cetak Semua Slip (Batch)
+                </button>
+            </div>
+        </div>
+
+        <!-- Toolbar Filter, Import Excel, Tambah Data -->
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <!-- Search & Filter -->
+                <div class="flex flex-col sm:flex-row gap-3 flex-1">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <input type="text" id="search-input" onkeyup="filterData()" placeholder="Cari nama anggota, jabatan, atau wilayah..." class="w-full pl-9 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+                    </div>
+                    <select id="filter-period" onchange="filterData()" class="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        <option value="ALL">Semua Periode</option>
+                        <option value="BULAN NOVEMBER 2026" selected>BULAN NOVEMBER 2026</option>
+                    </select>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Hidden File Input untuk Excel -->
+                    <input type="file" id="excel-upload" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleExcelUpload(event)">
+                    <button onclick="document.getElementById('excel-upload').click()" class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition shadow-sm">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        Import Excel (.xlsx)
+                    </button>
+                    <button onclick="openFormModal()" class="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-slate-950 px-3.5 py-2 rounded-lg text-sm font-semibold transition shadow-sm">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        Tambah Slip Gaji
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 font-semibold">
+                            <th class="py-3.5 px-4">No</th>
+                            <th class="py-3.5 px-4">Nama Anggota</th>
+                            <th class="py-3.5 px-4">Jabatan / Bagian</th>
+                            <th class="py-3.5 px-4">Wilayah</th>
+                            <th class="py-3.5 px-4 text-right">Jumlah Gaji</th>
+                            <th class="py-3.5 px-4 text-right">Potongan</th>
+                            <th class="py-3.5 px-4 text-right">Gaji Bersih</th>
+                            <th class="py-3.5 px-4 text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="payroll-table-body" class="divide-y divide-slate-200 text-sm">
+                        <!-- Diisi via JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="empty-state" class="hidden py-12 text-center">
+                <i data-lucide="inbox" class="w-12 h-12 text-slate-300 mx-auto mb-3"></i>
+                <p class="text-slate-500 font-medium">Tidak ada data slip gaji ditemukan.</p>
+                <p class="text-xs text-slate-400 mt-1">Silakan import file Excel atau tambah data baru.</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- AREA KHUSUS CETAK BATCH (Tersembunyi di layar, muncul saat Print Semua) -->
+    <div id="batch-print-container" class="hidden print-only-container"></div>
+
+    <!-- MODAL PREVIEW & PRINT SLIP GAJI -->
+    <div id="modal-slip" class="no-print fixed inset-0 z-50 hidden bg-slate-900/75 backdrop-blur-sm overflow-y-auto">
+        <div class="min-h-screen px-4 py-6 flex flex-col items-center">
+            <!-- Modal Header Bar -->
+            <div class="w-full max-w-[210mm] bg-slate-800 text-white px-4 py-3 rounded-t-xl flex flex-wrap items-center justify-between gap-3 shadow-lg">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="file-text" class="w-5 h-5 text-amber-400"></i>
+                    <span class="font-semibold text-sm sm:text-base">Pratinjau Cetak Slip Gaji</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="printSingleSlip()" class="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-slate-950 px-4 py-1.5 rounded-lg text-sm font-bold transition shadow">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        Cetak / Simpan PDF
+                    </button>
+                    <button onclick="closeModal('modal-slip')" class="p-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-300 transition">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Slip Container -->
+            <div class="w-full max-w-[210mm] bg-slate-200 p-2 sm:p-6 rounded-b-xl slip-wrapper">
+                <div id="single-slip-render">
+                    <!-- Template Slip Gaji Dirender di sini -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL FORM TAMBAH / EDIT SLIP GAJI -->
+    <div id="modal-form" class="no-print fixed inset-0 z-50 hidden bg-slate-900/75 backdrop-blur-sm overflow-y-auto">
+        <div class="min-h-screen px-4 py-8 flex items-center justify-center">
+            <div class="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden">
+                <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                    <h3 id="form-modal-title" class="font-bold text-lg text-amber-400">Tambah Data Slip Gaji</h3>
+                    <button onclick="closeModal('modal-form')" class="text-slate-400 hover:text-white">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form id="payroll-form" onsubmit="saveSlipData(event)" class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+                    <input type="hidden" id="field-id">
+
+                    <!-- Identitas Karyawan -->
+                    <div>
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 border-b pb-1">Identitas Anggota</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
+                                <input type="text" id="field-nama" required placeholder="Contoh: Aji Mujiono" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Jabatan *</label>
+                                <input type="text" id="field-jabatan" required value="ANGGOTA" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Bagian *</label>
+                                <input type="text" id="field-bagian" required value="SATPAM" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Wilayah / Penempatan *</label>
+                                <input type="text" id="field-wilayah" required value="PT. UWU JUMP INDONESIA" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Periode Slip Gaji *</label>
+                                <input type="text" id="field-periode" required value="BULAN NOVEMBER 2026" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Tempat & Tanggal TTD *</label>
+                                <input type="text" id="field-tgl-ttd" required value="SUBANG, 10 DESEMBER 2026" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Rincian Penerimaan -->
+                    <div>
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-600 mb-3 border-b pb-1">Gaji Yang Diterima (Rp)</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">1. Gaji Pokok</label>
+                                <input type="number" id="field-gaji-pokok" value="3737482" oninput="recalculateForm()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Tunjangan Masa Kerja</label>
+                                <input type="number" id="field-tunj-masa-kerja" value="0" oninput="recalculateForm()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">2. Tunjangan Jabatan</label>
+                                <input type="number" id="field-tunj-jabatan" value="0" oninput="recalculateForm()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">3. Lembur Insentif</label>
+                                <input type="number" id="field-lembur-insentif" value="0" oninput="recalculateForm()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">4. Lembur Penebalan</label>
+                                <input type="number" id="field-lembur-penebalan" value="0" oninput="recalculateForm()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">5. Lembur Back up</label>
+                                <input type="number" id="field-lembur-backup" value="0" oninput="recalculateForm()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Rincian Potongan -->
+                    <div>
+                        <div class="flex items-center justify-between mb-3 border-b pb-1">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-rose-600">Potongan (Rp)</h4>
+                            <button type="button" onclick="autoCalculateBPJS()" class="text-xs bg-rose-50 text-rose-600 hover:bg-rose-100 px-2.5 py-1 rounded font-medium border border-rose-200 transition">
+                                Hitung Otomatis BPJS (1% / 1% / 2%)
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">6. BPJS Kesehatan 1%</label>
+                                <input type="number" id="field-bpjs-kes" value="37395" oninput="recalculateForm()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">7. JP 1%</label>
+                                <input type="number" id="field-jp" value="37395" oninput="recalculateForm()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">8. JHT 2%</label>
+                                <input type="number" id="field-jht" value="74790" oninput="recalculateForm()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Admin TTD & Ringkasan -->
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div class="flex gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Admin TTD</label>
+                                <input type="text" id="field-admin-nama" value="DINI" class="w-28 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Jabatan Admin</label>
+                                <input type="text" id="field-admin-jabatan" value="ADM STAF" class="w-28 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white">
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-xs text-slate-500">Total Gaji Bersih Setelah Potongan:</p>
+                            <p id="form-preview-net" class="text-xl font-bold text-emerald-600">Rp 0</p>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end gap-3 pt-2">
+                        <button type="button" onclick="closeModal('modal-form')" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Batal</button>
+                        <button type="submit" class="px-5 py-2 text-sm font-bold text-slate-950 bg-amber-500 hover:bg-amber-600 rounded-lg shadow transition">Simpan Slip Gaji</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. KONFIGURASI SUPABASE LANGSUNG
+        // ==========================================
+        const SUPABASE_URL = 'https://bvmcsbevcasrkwdvorzg.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_LZ4akAJPWFJrZLqiEPNoAw_CeZEaSIq';
+        
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        let currentViewingId = null;
+        let payrollData = [];
+
+        // ==========================================
+        // 2. HELPER FORMAT ANGKA & PERHITUNGAN
+        // ==========================================
+        function formatNumber(num) {
+            const val = Math.round(Number(num) || 0);
+            if (val === 0) return '';
+            return val.toLocaleString('id-ID');
+        }
+
+        function formatRupiah(num) {
+            const val = Math.round(Number(num) || 0);
+            return 'Rp ' + val.toLocaleString('id-ID');
+        }
+
+        function calculateTotals(item) {
+            const totalGaji = (Number(item.gaji_pokok) || 0) +
+                              (Number(item.tunj_masa_kerja) || 0) +
+                              (Number(item.tunj_jabatan) || 0) +
+                              (Number(item.lembur_insentif) || 0) +
+                              (Number(item.lembur_penebalan) || 0) +
+                              (Number(item.lembur_backup) || 0);
+
+            const totalPotongan = (Number(item.bpjs_kes) || 0) +
+                                  (Number(item.jp) || 0) +
+                                  (Number(item.jht) || 0);
+
+            const gajiBersih = totalGaji - totalPotongan;
+            return { totalGaji, totalPotongan, gajiBersih };
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-600' : (type === 'info' ? 'bg-slate-800' : 'bg-emerald-600');
+            toast.className = `${bgClass} text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // ==========================================
+        // 3. SUPABASE DATA LAYER
+        // ==========================================
+        const FALLBACK_DATA = [
+            {
+                id: 'local-1',
+                nama: 'Aji Mujiono',
+                jabatan: 'ANGGOTA',
+                bagian: 'SATPAM',
+                wilayah: 'PT. UWU JUMP INDONESIA',
+                periode: 'BULAN NOVEMBER 2026',
+                gaji_pokok: 3737482,
+                tunj_masa_kerja: 2000,
+                tunj_jabatan: 0,
+                lembur_insentif: 302617,
+                lembur_penebalan: 100000,
+                lembur_backup: 302617,
+                bpjs_kes: 37395,
+                jp: 37395,
+                jht: 74790,
+                tgl_ttd: 'SUBANG, 10 DESEMBER 2026',
+                admin_nama: 'DINI',
+                admin_jabatan: 'ADM STAF'
+            }
+        ];
+
+        async function initApp() {
+            lucide.createIcons();
+            await fetchPayrollData();
+        }
+
+        async function fetchPayrollData() {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('slip_gaji')
+                    .select('*')
+                    .order('created_at', { ascending: true });
+
+                if (error) {
+                    if (error.code === '42501') {
+                        console.warn('Supabase 42501: Jalankan GRANT ALL ON TABLE public.slip_gaji TO anon; di SQL Editor Supabase.');
+                        payrollData = [...FALLBACK_DATA];
+                        updatePeriodDropdown();
+                        filterData();
+                        return;
+                    }
+                    throw error;
+                }
+
+                payrollData = data || [];
+
+                updatePeriodDropdown();
+                filterData();
+            } catch (err) {
+                console.error(err);
+                payrollData = [...FALLBACK_DATA];
+                updatePeriodDropdown();
+                filterData();
+            }
+        }
+
+        // ==========================================
+        // 4. RENDER TABEL & STATISTIK
+        // ==========================================
+        function updatePeriodDropdown() {
+            const select = document.getElementById('filter-period');
+            const periods = [...new Set(payrollData.map(d => d.periode))];
+            const currentVal = select.value;
+
+            select.innerHTML = '<option value="ALL">Semua Periode</option>';
+            periods.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p;
+                opt.textContent = p;
+                select.appendChild(opt);
+            });
+
+            if (periods.includes(currentVal)) {
+                select.value = currentVal;
+            } else if (periods.length > 0) {
+                select.value = periods[0];
+            }
+        }
+
+        function getFilteredData() {
+            const query = document.getElementById('search-input').value.toLowerCase();
+            const period = document.getElementById('filter-period').value;
+
+            return payrollData.filter(item => {
+                const matchPeriod = period === 'ALL' || item.periode === period;
+                const matchQuery = item.nama.toLowerCase().includes(query) ||
+                                   item.jabatan.toLowerCase().includes(query) ||
+                                   item.wilayah.toLowerCase().includes(query);
+                return matchPeriod && matchQuery;
+            });
+        }
+
+        function filterData() {
+            const filtered = getFilteredData();
+            const tbody = document.getElementById('payroll-table-body');
+            const emptyState = document.getElementById('empty-state');
+
+            tbody.innerHTML = '';
+
+            let sumNet = 0;
+            let sumDed = 0;
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                filtered.forEach((item, index) => {
+                    const { totalGaji, totalPotongan, gajiBersih } = calculateTotals(item);
+                    sumNet += gajiBersih;
+                    sumDed += totalPotongan;
+
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50 transition';
+                    tr.innerHTML = `
+                        <td class="py-3.5 px-4 text-slate-500 font-medium">${index + 1}</td>
+                        <td class="py-3.5 px-4 font-bold text-slate-800">${item.nama}</td>
+                        <td class="py-3.5 px-4">
+                            <span class="inline-block bg-slate-100 text-slate-700 text-xs font-semibold px-2 py-0.5 rounded">${item.jabatan}</span>
+                            <span class="text-xs text-slate-500 ml-1">${item.bagian}</span>
+                        </td>
+                        <td class="py-3.5 px-4 text-xs text-slate-600">${item.wilayah}</td>
+                        <td class="py-3.5 px-4 text-right font-medium text-slate-700">${formatRupiah(totalGaji)}</td>
+                        <td class="py-3.5 px-4 text-right text-rose-600 font-medium">${formatRupiah(totalPotongan)}</td>
+                        <td class="py-3.5 px-4 text-right font-bold text-emerald-600">${formatRupiah(gajiBersih)}</td>
+                        <td class="py-3.5 px-4">
+                            <div class="flex items-center justify-center gap-1.5">
+                                <button onclick="previewSlip('${item.id}')" title="Lihat & Cetak Slip" class="flex items-center gap-1 bg-slate-900 hover:bg-slate-800 text-amber-400 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition shadow-sm">
+                                    <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                                    <span>Slip</span>
+                                </button>
+                                <button onclick="openFormModal('${item.id}')" title="Edit Data" class="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg transition">
+                                    <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button onclick="deleteSlip('${item.id}')" title="Hapus Data" class="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            document.getElementById('stat-total-emp').textContent = filtered.length + ' Orang';
+            document.getElementById('stat-total-net').textContent = formatRupiah(sumNet);
+            document.getElementById('stat-total-ded').textContent = formatRupiah(sumDed);
+
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 5. TEMPLATE HTML SLIP GAJI (EXACT MATCH PDF)
+        // ==========================================
+        function generateSlipHTML(item) {
+            const { totalGaji, totalPotongan, gajiBersih } = calculateTotals(item);
+
+            return `
+            <div class="slip-paper">
+                <!-- KOP SURAT PERUSAHAAN -->
+                <div class="flex items-center justify-between border-b-2 border-black pb-3 mb-4">
+                    <!-- Logo GTP (Garuda Trisula Perkasa) sesuai file pandawa.PNG -->
+                    <div class="w-28 h-20 bg-black border-2 border-amber-500 rounded-sm flex flex-col items-center justify-center p-1.5 shrink-0">
+                        <svg viewBox="0 0 220 130" class="w-full h-full">
+                            <!-- Huruf G Kiri -->
+                            <path d="M22 82 L92 22 L92 102 L78 102 L78 48 L44 76 L72 76 L72 86 L22 86 Z" fill="url(#goldGrad)"/>
+                            <!-- Trisula Merah Tengah -->
+                            <path d="M110 8 L122 26 L115 26 L115 56 L126 46 L126 26 L136 34 L136 62 L115 80 L115 110 L110 120 L105 110 L105 80 L84 62 L84 34 L94 26 L94 46 L105 56 L105 26 L98 26 Z" fill="#E11D48"/>
+                            <!-- Huruf P Kanan -->
+                            <path d="M198 82 L128 22 L128 102 L142 102 L142 48 L176 76 L148 76 L148 86 L198 86 Z" fill="url(#goldGrad)"/>
+                            <text x="110" y="126" text-anchor="middle" fill="#FBBF24" font-family="Arial, sans-serif" font-weight="bold" font-size="13" letter-spacing="0.5">PT.GARUDA TRISULA PERKASA</text>
+                            <defs>
+                                <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#FDE68A"/>
+                                    <stop offset="50%" stop-color="#F59E0B"/>
+                                    <stop offset="100%" stop-color="#B45309"/>
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                    </div>
+
+                    <!-- Identitas Kop Perusahaan -->
+                    <div class="flex-1 text-center px-2">
+                        <h1 class="text-xl font-bold tracking-wider uppercase leading-tight">SLIP GAJI</h1>
+                        <h2 class="text-lg font-bold tracking-wide uppercase leading-tight">PT. GARUDA TRISULA PERKASA</h2>
+                        <h3 class="text-base font-bold tracking-wide uppercase leading-tight">PANDAWA SECURITY</h3>
+                        <p class="text-xs font-semibold mt-1 leading-snug">
+                            PERUMAHAN PURI ANYAR B12a RT.006 RW.001<br>
+                            DESA KALIANGSANA KECAMATAN KALIJATI SUBANG-JABAR<br>
+                            <span class="font-normal">Email: <span class="underline text-blue-800">garudatrisulaperkasa.hrd@gmail.com</span></span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- IDENTITAS KARYAWAN -->
+                <table class="w-full text-sm mb-4 font-bold">
+                    <tr>
+                        <td class="w-36 py-0.5">NAMA</td>
+                        <td class="w-4 py-0.5">:</td>
+                        <td class="py-0.5">${item.nama}</td>
+                    </tr>
+                    <tr>
+                        <td class="py-0.5">JABATAN</td>
+                        <td class="py-0.5">:</td>
+                        <td class="py-0.5 uppercase">${item.jabatan}</td>
+                    </tr>
+                    <tr>
+                        <td class="py-0.5">BAGIAN</td>
+                        <td class="py-0.5">:</td>
+                        <td class="py-0.5 uppercase">${item.bagian}</td>
+                    </tr>
+                    <tr>
+                        <td class="py-0.5">WILAYAH</td>
+                        <td class="py-0.5">:</td>
+                        <td class="py-0.5 uppercase">${item.wilayah}</td>
+                    </tr>
+                    <tr>
+                        <td class="py-0.5">SLIP GAJI</td>
+                        <td class="py-0.5">:</td>
+                        <td class="py-0.5 uppercase">${item.periode}</td>
+                    </tr>
+                </table>
+
+                <!-- BAGIAN 1: GAJI YANG DITERIMA -->
+                <div class="border-top-bottom py-1 mb-2">
+                    <h4 class="font-bold text-sm uppercase">GAJI YANG DITERIMA</h4>
+                </div>
+
+                <table class="slip-table text-sm mb-3">
+                    <tr>
+                        <td class="w-8">1</td>
+                        <td class="w-64">Gaji Pokok</td>
+                        <td class="w-10">Rp</td>
+                        <td class="w-32 text-right">${formatNumber(item.gaji_pokok)}</td>
+                        <td class="w-10"></td>
+                        <td class="w-32"></td>
+                    </tr>
+                    <tr>
+                        <td></td>
+                        <td>Tunjangan Masa Kerja</td>
+                        <td>Rp</td>
+                        <td class="text-right">${formatNumber(item.tunj_masa_kerja)}</td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    <tr>
+                        <td>2</td>
+                        <td>Tunjangan Jabatan</td>
+                        <td>Rp</td>
+                        <td class="text-right">${formatNumber(item.tunj_jabatan)}</td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    <tr>
+                        <td>3</td>
+                        <td>Lembur Insentif</td>
+                        <td>Rp</td>
+                        <td class="text-right">${formatNumber(item.lembur_insentif)}</td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    <tr>
+                        <td>4</td>
+                        <td>Lembur Penebalan</td>
+                        <td>Rp</td>
+                        <td class="text-right">${formatNumber(item.lembur_penebalan)}</td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    <tr>
+                        <td>5</td>
+                        <td>Lembur Back up</td>
+                        <td>Rp</td>
+                        <td class="text-right">${formatNumber(item.lembur_backup)}</td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    <tr class="font-bold border-top-bottom">
+                        <td colspan="4" class="py-1.5">JUMLAH GAJI</td>
+                        <td class="py-1.5">Rp</td>
+                        <td class="py-1.5 text-right">${formatNumber(totalGaji)}</td>
+                    </tr>
+                </table>
+
+                <!-- BAGIAN 2: POTONGAN -->
+                <div class="border-bottom-thick py-1 mb-2 mt-4">
+                    <h4 class="font-bold text-sm uppercase">POTONGAN</h4>
+                </div>
+
+                <table class="slip-table text-sm mb-4">
+                    <tr>
+                        <td class="w-8">6</td>
+                        <td class="w-64">BPJS Kesehatan 1%</td>
+                        <td class="w-10">Rp</td>
+                        <td class="w-32 text-right">${formatNumber(item.bpjs_kes)}</td>
+                        <td class="w-10"></td>
+                        <td class="w-32"></td>
+                    </tr>
+                    <tr>
+                        <td>7</td>
+                        <td>JP 1%</td>
+                        <td>Rp</td>
+                        <td class="text-right">${formatNumber(item.jp)}</td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    <tr>
+                        <td>8</td>
+                        <td>JHT 2%</td>
+                        <td>Rp</td>
+                        <td class="text-right">${formatNumber(item.jht)}</td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    <tr class="font-bold border-top-bottom">
+                        <td></td>
+                        <td colspan="3" class="py-1.5">JUMLAH POTONGAN</td>
+                        <td class="py-1.5">Rp</td>
+                        <td class="py-1.5 text-right">${formatNumber(totalPotongan)}</td>
+                    </tr>
+                    <tr class="font-bold border-bottom-thick">
+                        <td></td>
+                        <td colspan="3" class="py-2 text-base">TOTAL GAJI YANG SETELAH POTONGAN</td>
+                        <td class="py-2 text-base">Rp</td>
+                        <td class="py-2 text-right text-base">${formatNumber(gajiBersih)}</td>
+                    </tr>
+                </table>
+
+                <!-- TANDA TANGAN PENGESAHAN -->
+                <div class="mt-10 flex justify-end pr-8">
+                    <div class="text-center font-bold text-sm">
+                        <p class="uppercase">PT.GARUDA TRISULA PERKASA</p>
+                        <p class="uppercase">${item.tgl_ttd}</p>
+                        <div class="h-20"></div>
+                        <p class="underline uppercase">${item.admin_nama}</p>
+                        <p class="uppercase">${item.admin_jabatan}</p>
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        // ==========================================
+        // 6. AKSI MODAL & PRINT
+        // ==========================================
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function previewSlip(id) {
+            const item = payrollData.find(d => d.id === id);
+            if (!item) return;
+            currentViewingId = id;
+            document.getElementById('single-slip-render').innerHTML = generateSlipHTML(item);
+            openModal('modal-slip');
+        }
+
+        function printSingleSlip() {
+            const item = payrollData.find(d => d.id === currentViewingId);
+            if (!item) return;
+            const batchContainer = document.getElementById('batch-print-container');
+            batchContainer.innerHTML = generateSlipHTML(item);
+            window.print();
+        }
+
+        function printAllSlips() {
+            const filtered = getFilteredData();
+            if (filtered.length === 0) {
+                showToast('Tidak ada data slip gaji untuk dicetak.', 'error');
+                return;
+            }
+            const batchContainer = document.getElementById('batch-print-container');
+            batchContainer.innerHTML = filtered.map(item => generateSlipHTML(item)).join('');
+            window.print();
+        }
+
+        // ==========================================
+        // 7. CRUD FORM (TAMBAH, EDIT, HAPUS)
+        // ==========================================
+        function openFormModal(id = null) {
+            const form = document.getElementById('payroll-form');
+            form.reset();
+
+            if (id) {
+                const item = payrollData.find(d => d.id === id);
+                if (!item) return;
+                document.getElementById('form-modal-title').textContent = 'Edit Slip Gaji - ' + item.nama;
+                document.getElementById('field-id').value = item.id;
+                document.getElementById('field-nama').value = item.nama;
+                document.getElementById('field-jabatan').value = item.jabatan;
+                document.getElementById('field-bagian').value = item.bagian;
+                document.getElementById('field-wilayah').value = item.wilayah;
+                document.getElementById('field-periode').value = item.periode;
+                document.getElementById('field-tgl-ttd').value = item.tgl_ttd;
+                document.getElementById('field-gaji-pokok').value = item.gaji_pokok;
+                document.getElementById('field-tunj-masa-kerja').value = item.tunj_masa_kerja;
+                document.getElementById('field-tunj-jabatan').value = item.tunj_jabatan;
+                document.getElementById('field-lembur-insentif').value = item.lembur_insentif;
+                document.getElementById('field-lembur-penebalan').value = item.lembur_penebalan;
+                document.getElementById('field-lembur-backup').value = item.lembur_backup;
+                document.getElementById('field-bpjs-kes').value = item.bpjs_kes;
+                document.getElementById('field-jp').value = item.jp;
+                document.getElementById('field-jht').value = item.jht;
+                document.getElementById('field-admin-nama').value = item.admin_nama;
+                document.getElementById('field-admin-jabatan').value = item.admin_jabatan;
+            } else {
+                document.getElementById('form-modal-title').textContent = 'Tambah Data Slip Gaji Baru';
+                document.getElementById('field-id').value = '';
+            }
+
+            recalculateForm();
+            openModal('modal-form');
+        }
+
+        function autoCalculateBPJS() {
+            const gp = Number(document.getElementById('field-gaji-pokok').value) || 0;
+            const tmk = Number(document.getElementById('field-tunj-masa-kerja').value) || 0;
+            const tj = Number(document.getElementById('field-tunj-jabatan').value) || 0;
+            const dasarBPJS = gp + tmk + tj;
+
+            document.getElementById('field-bpjs-kes').value = Math.round(dasarBPJS * 0.01);
+            document.getElementById('field-jp').value = Math.round(dasarBPJS * 0.01);
+            document.getElementById('field-jht').value = Math.round(dasarBPJS * 0.02);
+            recalculateForm();
+            showToast('Potongan BPJS dihitung otomatis (1%, 1%, 2%).', 'info');
+        }
+
+        function recalculateForm() {
+            const item = {
+                gaji_pokok: document.getElementById('field-gaji-pokok').value,
+                tunj_masa_kerja: document.getElementById('field-tunj-masa-kerja').value,
+                tunj_jabatan: document.getElementById('field-tunj-jabatan').value,
+                lembur_insentif: document.getElementById('field-lembur-insentif').value,
+                lembur_penebalan: document.getElementById('field-lembur-penebalan').value,
+                lembur_backup: document.getElementById('field-lembur-backup').value,
+                bpjs_kes: document.getElementById('field-bpjs-kes').value,
+                jp: document.getElementById('field-jp').value,
+                jht: document.getElementById('field-jht').value
+            };
+            const { gajiBersih } = calculateTotals(item);
+            document.getElementById('form-preview-net').textContent = formatRupiah(gajiBersih);
+        }
+
+        async function saveSlipData(e) {
+            e.preventDefault();
+            const id = document.getElementById('field-id').value;
+
+            const payload = {
+                nama: document.getElementById('field-nama').value.trim(),
+                jabatan: document.getElementById('field-jabatan').value.trim(),
+                bagian: document.getElementById('field-bagian').value.trim(),
+                wilayah: document.getElementById('field-wilayah').value.trim(),
+                periode: document.getElementById('field-periode').value.trim(),
+                tgl_ttd: document.getElementById('field-tgl-ttd').value.trim(),
+                gaji_pokok: Number(document.getElementById('field-gaji-pokok').value) || 0,
+                tunj_masa_kerja: Number(document.getElementById('field-tunj-masa-kerja').value) || 0,
+                tunj_jabatan: Number(document.getElementById('field-tunj-jabatan').value) || 0,
+                lembur_insentif: Number(document.getElementById('field-lembur-insentif').value) || 0,
+                lembur_penebalan: Number(document.getElementById('field-lembur-penebalan').value) || 0,
+                lembur_backup: Number(document.getElementById('field-lembur-backup').value) || 0,
+                bpjs_kes: Number(document.getElementById('field-bpjs-kes').value) || 0,
+                jp: Number(document.getElementById('field-jp').value) || 0,
+                jht: Number(document.getElementById('field-jht').value) || 0,
+                admin_nama: document.getElementById('field-admin-nama').value.trim(),
+                admin_jabatan: document.getElementById('field-admin-jabatan').value.trim()
+            };
+
+            try {
+                if (id) {
+                    const { error } = await supabaseClient.from('slip_gaji').update(payload).eq('id', id);
+                    if (error) throw error;
+                    showToast('Data slip gaji berhasil diperbarui!');
+                } else {
+                    const { error } = await supabaseClient.from('slip_gaji').insert([payload]);
+                    if (error) throw error;
+                    showToast('Data slip gaji berhasil ditambahkan!');
+                }
+                await fetchPayrollData();
+                closeModal('modal-form');
+            } catch (err) {
+                showToast('Gagal menyimpan ke Supabase: ' + err.message, 'error');
+            }
+        }
+
+        async function deleteSlip(id) {
+            try {
+                const { error } = await supabaseClient.from('slip_gaji').delete().eq('id', id);
+                if (error) throw error;
+                payrollData = payrollData.filter(d => d.id !== id);
+                showToast('Data berhasil dihapus.', 'info');
+                updatePeriodDropdown();
+                filterData();
+            } catch (err) {
+                showToast('Gagal menghapus data: ' + err.message, 'error');
+            }
+        }
+
+        // ==========================================
+        // 8. IMPORT FILE EXCEL (.XLSX / .CSV)
+        // ==========================================
+        function handleExcelUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: 0 });
+
+                    if (rows.length === 0) {
+                        showToast('File Excel kosong atau format tidak terbaca.', 'error');
+                        return;
+                    }
+
+                    // Pemetaan fleksibel kolom Excel PT. Garuda Trisula Perkasa
+                    const importedItems = [];
+                    rows.forEach((row, i) => {
+                        // Normalisasi nama kolom (case-insensitive)
+                        const norm = {};
+                        Object.keys(row).forEach(k => {
+                            norm[k.toLowerCase().trim()] = row[k];
+                        });
+
+                        const nama = norm['nama'] || norm['nama karyawan'] || norm['nama anggota'];
+                        if (!nama || String(nama).toLowerCase().includes('total') || String(nama).toLowerCase().includes('jumlah')) {
+                            return; // Lewati baris kosong atau baris total
+                        }
+
+                        importedItems.push({
+                            nama: String(nama).trim(),
+                            jabatan: String(norm['jabatan'] || 'ANGGOTA').trim(),
+                            bagian: String(norm['bagian'] || 'SATPAM').trim(),
+                            wilayah: String(norm['wilayah'] || norm['penempatan'] || 'PT. UWU JUMP INDONESIA').trim(),
+                            periode: String(norm['periode'] || norm['bulan'] || 'BULAN NOVEMBER 2026').trim(),
+                            gaji_pokok: Number(norm['gaji pokok'] || norm['gapok'] || 0),
+                            tunj_masa_kerja: Number(norm['tunjangan masa kerja'] || norm['tunj masa kerja'] || norm['tmk'] || 0),
+                            tunj_jabatan: Number(norm['tunjangan jabatan'] || norm['tunj jabatan'] || 0),
+                            lembur_insentif: Number(norm['lembur insentif'] || norm['insentif'] || 0),
+                            lembur_penebalan: Number(norm['lembur penebalan'] || norm['penebalan'] || 0),
+                            lembur_backup: Number(norm['lembur back up'] || norm['lembur backup'] || norm['backup'] || 0),
+                            bpjs_kes: Number(norm['bpjs kesehatan 1%'] || norm['bpjs kesehatan'] || norm['bpjs kes'] || 0),
+                            jp: Number(norm['jp 1%'] || norm['jp'] || 0),
+                            jht: Number(norm['jht 2%'] || norm['jht'] || 0),
+                            tgl_ttd: 'SUBANG, 10 DESEMBER 2026',
+                            admin_nama: 'DINI',
+                            admin_jabatan: 'ADM STAF'
+                        });
+                    });
+
+                    if (importedItems.length === 0) {
+                        showToast('Tidak ditemukan baris karyawan valid (pastikan ada kolom "NAMA").', 'error');
+                        return;
+                    }
+
+                    const { error } = await supabaseClient.from('slip_gaji').insert(importedItems);
+                    if (error) throw error;
+                    
+                    await fetchPayrollData();
+                    showToast(`Berhasil mengimpor ${importedItems.length} data slip gaji ke Supabase!`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Gagal memproses file Excel: ' + err.message, 'error');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Jalankan saat halaman selesai dimuat
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
