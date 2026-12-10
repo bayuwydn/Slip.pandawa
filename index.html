@@ -951,6 +951,13 @@
         // ==========================================
         // 8. IMPORT FILE EXCEL (.XLSX / .CSV)
         // ==========================================
+        function parseExcelNumber(val) {
+            if (typeof val === 'number') return Math.round(val);
+            if (!val) return 0;
+            const cleaned = String(val).replace(/[^0-9.-]/g, '');
+            return Math.round(Number(cleaned) || 0);
+        }
+
         function handleExcelUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
@@ -960,51 +967,150 @@
                 try {
                     const data = new Uint8Array(e.target.result);
                     const workbook = XLSX.read(data, { type: 'array' });
-                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: 0 });
+                    
+                    // Ambil info wilayah/periode default dari nama file jika tidak ada di kolom
+                    const fileNameUpper = file.name.replace(/\.[^/.]+$/, "").toUpperCase();
+                    let defaultWilayah = 'PT. UWU JUMP INDONESIA';
+                    let defaultPeriode = 'BULAN NOVEMBER 2026';
 
-                    if (rows.length === 0) {
-                        showToast('File Excel kosong atau format tidak terbaca.', 'error');
-                        return;
-                    }
+                    const ptMatch = fileNameUpper.match(/PT\.?\s+[A-Z0-9\s]+?(?=\s+BULAN|\s+PERIODE|$)/);
+                    if (ptMatch) defaultWilayah = ptMatch[0].trim();
 
-                    // Pemetaan fleksibel kolom Excel PT. Garuda Trisula Perkasa
+                    const bulanMatch = fileNameUpper.match(/BULAN\s+[A-Z]+\s+\d{4}/);
+                    if (bulanMatch) defaultPeriode = bulanMatch[0].trim();
+
                     const importedItems = [];
-                    rows.forEach((row, i) => {
-                        // Normalisasi nama kolom (case-insensitive)
-                        const norm = {};
-                        Object.keys(row).forEach(k => {
-                            norm[k.toLowerCase().trim()] = row[k];
-                        });
 
-                        const nama = norm['nama'] || norm['nama karyawan'] || norm['nama anggota'];
-                        if (!nama || String(nama).toLowerCase().includes('total') || String(nama).toLowerCase().includes('jumlah')) {
-                            return; // Lewati baris kosong atau baris total
+                    // Pindai semua sheet dalam workbook
+                    workbook.SheetNames.forEach(sheetName => {
+                        const sheet = workbook.Sheets[sheetName];
+                        // Konversi ke array 2 dimensi untuk mencari posisi baris header "NAMA" secara dinamis
+                        const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+                        if (!matrix || matrix.length === 0) return;
+
+                        let headerRowIndex = -1;
+                        let colMap = {};
+
+                        // Cari baris yang mengandung header "NAMA" (maksimal 25 baris pertama)
+                        for (let r = 0; r < Math.min(matrix.length, 25); r++) {
+                            const row = matrix[r];
+                            if (!Array.isArray(row)) continue;
+
+                            const tempMap = {};
+                            row.forEach((cell, cIdx) => {
+                                const text = String(cell || '').toLowerCase().replace(/\s+/g, ' ').trim();
+                                if (text) tempMap[text] = cIdx;
+                            });
+
+                            const namaKey = Object.keys(tempMap).find(k => 
+                                k === 'nama' || k === 'nama anggota' || k === 'nama karyawan' || k === 'nama personil' || k === 'nama satpam'
+                            );
+
+                            if (namaKey !== undefined) {
+                                headerRowIndex = r;
+                                // Gabungkan juga sub-header 1 baris di bawahnya jika header memakai merge cell
+                                const subRow = matrix[r + 1] || [];
+                                if (Array.isArray(subRow)) {
+                                    subRow.forEach((subCell, cIdx) => {
+                                        const subText = String(subCell || '').toLowerCase().replace(/\s+/g, ' ').trim();
+                                        if (subText && tempMap[subText] === undefined) {
+                                            tempMap[subText] = cIdx;
+                                        }
+                                    });
+                                }
+                                colMap = tempMap;
+                                break;
+                            }
                         }
 
-                        importedItems.push({
-                            nama: String(nama).trim(),
-                            jabatan: String(norm['jabatan'] || 'ANGGOTA').trim(),
-                            bagian: String(norm['bagian'] || 'SATPAM').trim(),
-                            wilayah: String(norm['wilayah'] || norm['penempatan'] || 'PT. UWU JUMP INDONESIA').trim(),
-                            periode: String(norm['periode'] || norm['bulan'] || 'BULAN NOVEMBER 2026').trim(),
-                            gaji_pokok: Number(norm['gaji pokok'] || norm['gapok'] || 0),
-                            tunj_masa_kerja: Number(norm['tunjangan masa kerja'] || norm['tunj masa kerja'] || norm['tmk'] || 0),
-                            tunj_jabatan: Number(norm['tunjangan jabatan'] || norm['tunj jabatan'] || 0),
-                            lembur_insentif: Number(norm['lembur insentif'] || norm['insentif'] || 0),
-                            lembur_penebalan: Number(norm['lembur penebalan'] || norm['penebalan'] || 0),
-                            lembur_backup: Number(norm['lembur back up'] || norm['lembur backup'] || norm['backup'] || 0),
-                            bpjs_kes: Number(norm['bpjs kesehatan 1%'] || norm['bpjs kesehatan'] || norm['bpjs kes'] || 0),
-                            jp: Number(norm['jp 1%'] || norm['jp'] || 0),
-                            jht: Number(norm['jht 2%'] || norm['jht'] || 0),
-                            tgl_ttd: 'SUBANG, 10 DESEMBER 2026',
-                            admin_nama: 'DINI',
-                            admin_jabatan: 'ADM STAF'
-                        });
+                        if (headerRowIndex === -1) return;
+
+                        // Helper pencari indeks kolom berdasarkan kata kunci
+                        const findCol = (keywords) => {
+                            for (const kw of keywords) {
+                                if (colMap[kw] !== undefined) return colMap[kw];
+                            }
+                            for (const kw of keywords) {
+                                const foundKey = Object.keys(colMap).find(k => k.includes(kw));
+                                if (foundKey !== undefined) return colMap[foundKey];
+                            }
+                            return -1;
+                        };
+
+                        const idxNama = findCol(['nama anggota', 'nama karyawan', 'nama personil', 'nama satpam', 'nama']);
+                        const idxJabatan = findCol(['jabatan']);
+                        const idxBagian = findCol(['bagian', 'posisi', 'divisi']);
+                        const idxWilayah = findCol(['wilayah', 'penempatan', 'lokasi', 'area', 'unit']);
+                        const idxPeriode = findCol(['periode', 'bulan']);
+                        const idxGapok = findCol(['gaji pokok', 'gapok', 'pokok']);
+                        const idxTmk = findCol(['tunjangan masa kerja', 'tunj masa kerja', 'masa kerja', 'tmk']);
+                        const idxTunjJab = findCol(['tunjangan jabatan', 'tunj jabatan', 't. jabatan']);
+                        const idxInsentif = findCol(['lembur insentif', 'insentif']);
+                        const idxPenebalan = findCol(['lembur penebalan', 'penebalan']);
+                        const idxBackup = findCol(['lembur back up', 'lembur backup', 'back up', 'backup']);
+                        const idxBpjsKes = findCol(['bpjs kesehatan', 'bpjs kes', 'kesehatan']);
+                        const idxJp = findCol(['jp 1%', 'jaminan pensiun', 'jp']);
+                        const idxJht = findCol(['jht 2%', 'jaminan hari tua', 'jht']);
+
+                        // Baca baris data setelah header
+                        for (let r = headerRowIndex + 1; r < matrix.length; r++) {
+                            const row = matrix[r];
+                            if (!Array.isArray(row)) continue;
+
+                            const rawNama = idxNama !== -1 ? row[idxNama] : '';
+                            const namaStr = String(rawNama || '').trim();
+
+                            // Lewati baris kosong, sub-header, atau baris rekap TOTAL/JUMLAH
+                            if (!namaStr || namaStr.length < 2) continue;
+                            const lowerNama = namaStr.toLowerCase();
+                            if (
+                                lowerNama === 'nama' ||
+                                lowerNama.includes('total') ||
+                                lowerNama.includes('jumlah') ||
+                                lowerNama.includes('sub total') ||
+                                lowerNama.includes('grand total') ||
+                                lowerNama.includes('mengetahui') ||
+                                lowerNama.includes('dibuat oleh')
+                            ) {
+                                continue;
+                            }
+
+                            // Pastikan minimal ada satu nilai gaji atau jabatan agar baris catatan tidak ikut terimpor
+                            const gapok = idxGapok !== -1 ? parseExcelNumber(row[idxGapok]) : 0;
+                            const tmk = idxTmk !== -1 ? parseExcelNumber(row[idxTmk]) : 0;
+                            const tunjJab = idxTunjJab !== -1 ? parseExcelNumber(row[idxTunjJab]) : 0;
+                            const insentif = idxInsentif !== -1 ? parseExcelNumber(row[idxInsentif]) : 0;
+                            const penebalan = idxPenebalan !== -1 ? parseExcelNumber(row[idxPenebalan]) : 0;
+                            const backup = idxBackup !== -1 ? parseExcelNumber(row[idxBackup]) : 0;
+
+                            if (gapok === 0 && tmk === 0 && tunjJab === 0 && insentif === 0 && penebalan === 0 && backup === 0 && idxJabatan === -1) {
+                                continue;
+                            }
+
+                            importedItems.push({
+                                nama: namaStr,
+                                jabatan: idxJabatan !== -1 && row[idxJabatan] ? String(row[idxJabatan]).trim() : 'ANGGOTA',
+                                bagian: idxBagian !== -1 && row[idxBagian] ? String(row[idxBagian]).trim() : 'SATPAM',
+                                wilayah: idxWilayah !== -1 && row[idxWilayah] ? String(row[idxWilayah]).trim() : defaultWilayah,
+                                periode: idxPeriode !== -1 && row[idxPeriode] ? String(row[idxPeriode]).trim() : defaultPeriode,
+                                gaji_pokok: gapok,
+                                tunj_masa_kerja: tmk,
+                                tunj_jabatan: tunjJab,
+                                lembur_insentif: insentif,
+                                lembur_penebalan: penebalan,
+                                lembur_backup: backup,
+                                bpjs_kes: idxBpjsKes !== -1 ? parseExcelNumber(row[idxBpjsKes]) : 0,
+                                jp: idxJp !== -1 ? parseExcelNumber(row[idxJp]) : 0,
+                                jht: idxJht !== -1 ? parseExcelNumber(row[idxJht]) : 0,
+                                tgl_ttd: 'SUBANG, 10 DESEMBER 2026',
+                                admin_nama: 'DINI',
+                                admin_jabatan: 'ADM STAF'
+                            });
+                        }
                     });
 
                     if (importedItems.length === 0) {
-                        showToast('Tidak ditemukan baris karyawan valid (pastikan ada kolom "NAMA").', 'error');
+                        showToast('Tidak ditemukan baris karyawan valid di dalam sheet Excel.', 'error');
                         return;
                     }
 
